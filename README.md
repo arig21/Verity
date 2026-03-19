@@ -2,7 +2,7 @@
 
 > **Phase 1 complete.** Data pipeline is live — 21 transactions found, $184M volume tracked in first test run. **Phase 2 (Telegram alerts) in progress.**
 
-Verity tracks large cryptocurrency transactions ("whale moves") across blockchain networks in real time. It polls configurable wallet addresses via the Etherscan API, filters for transactions above a USD threshold you control, stores everything in a local SQLite database, and prints a live summary to your terminal. The architecture is built to add Solana (and other chains) with zero changes to the monitoring or database layers.
+Verity tracks large cryptocurrency transactions ("whale moves") across blockchain networks in real time. It polls 20 pre-loaded whale wallet addresses via the Etherscan API, filters for transactions above a USD threshold you control, stores everything in a local SQLite database, and delivers alerts to your terminal and Telegram. A Streamlit dashboard (Phase 3) will surface historical charts, per-wallet drill-downs, and a live alert feed. The architecture is built to add Solana (and other chains) with zero changes to the monitoring, database, or dashboard layers.
 
 ---
 
@@ -26,8 +26,8 @@ Open `.env` in any text editor and fill in your values (see **API Keys** section
 
 ### 3. Add whale addresses
 
-`data/whales.csv` comes pre-populated with 10 tracked DeFi whale wallets (MEV bots,
-market makers, and known institutional addresses). Add your own rows to the file:
+`data/whales.csv` comes pre-populated with 20 tracked wallets — MEV bots, market makers,
+institutional OTC desks, and individual whales active in the last 7 days. Add your own:
 
 ```
 address,label,category,estimated_30d_volume_usd,known_identity,recent_activity_note,data_source,etherscan_link
@@ -48,7 +48,7 @@ This runs a single poll and exits. The first live test returned **21 transaction
 ```
 ──────────────────────────────────────────────────────────────────────
   VERITY — Whale Intelligence Monitor
-  Tracking 10 wallets  |  Threshold: $100,000
+  Tracking 20 wallets  |  Threshold: $100,000
   Mode: single poll (--test)
 ──────────────────────────────────────────────────────────────────────
 
@@ -87,7 +87,7 @@ Polls every `POLL_INTERVAL_SECONDS` seconds (default: 60). Press `Ctrl+C` to sto
 |-------|--------|-------------|
 | **Phase 1 — Data Pipeline** | ✅ Complete | Etherscan polling, CoinGecko pricing, SQLite storage, console monitor |
 | **Phase 2 — Telegram Alerts** | ⏳ In Progress | Real-time alerts via `alerts/telegram_bot.py` |
-| **Phase 3 — Dashboard** | 🔲 Planned | Streamlit charts and historical views (`dashboard/app.py`) |
+| **Phase 3 — Dashboard** | 🔲 Planned | Streamlit dark-theme dashboard: KPI row, live alert feed, per-wallet drill-down, volume heatmap |
 | **Phase 4 — Multi-chain** | 🔲 Planned | Solana connector via Helius / Solscan |
 
 ---
@@ -104,13 +104,15 @@ verity/
 │   ├── database.py          # SQLAlchemy models + init/save/query functions
 │   └── monitor.py           # Main entry point and polling loop
 ├── data/
-│   ├── whales.csv           # 10 pre-loaded DeFi whale addresses (8-column schema)
+│   ├── whales.csv           # 20 tracked whale addresses (8-column schema)
 │   └── verity.db            # Auto-created SQLite database (after first run)
 ├── docs/
 │   ├── competitor_analysis.docx   # Nansen / Arkham / Whalemap analysis
-│   └── technical_constraints.md  # API rate limits (Etherscan, CoinGecko, Telegram)
+│   ├── technical_constraints.md  # API rate limits (Etherscan, CoinGecko, Telegram)
+│   ├── dashboard_inspiration.md  # Streamlit UI/UX improvements for Phase 3
+│   └── github_profile.md         # Repo description and topics for GitHub
 ├── dashboard/
-│   └── app.py               # Streamlit dashboard (Phase 3)
+│   └── app.py               # Streamlit dashboard — dark theme, KPI row, live feed (Phase 3)
 ├── alerts/
 │   └── telegram_bot.py      # Telegram alert bot (Phase 2 — in progress)
 ├── tests/
@@ -143,6 +145,48 @@ pytest tests/
 
 ---
 
+## Dashboard (Phase 3)
+
+The Streamlit dashboard (`dashboard/app.py`) is planned for Phase 3. Run it with:
+
+```bash
+streamlit run dashboard/app.py
+```
+
+The dashboard will display:
+
+- **KPI summary row** — transactions (24h), volume (24h), active wallets, largest single transaction, top token
+- **Live alert feed** — auto-refreshing sidebar panel showing the most recent whale moves as they happen (30-second refresh via `st.fragment`)
+- **Volume over time** — Plotly line chart of tracked transaction volume by hour
+- **Whale activity heatmap** — average volume by hour-of-day × day-of-week, revealing when tracked wallets typically move
+- **Per-wallet drill-down** — select any wallet from `whales.csv` to see its full transaction history, IN vs OUT breakdown, and all-time stats
+- **Dark theme** — custom colour palette matching Verity's brand (configured in `.streamlit/config.toml`)
+
+See `docs/dashboard_inspiration.md` for the full UI/UX specification and the five specific improvements prioritised for after V1 ships.
+
+---
+
+## Screenshots
+
+> 📸 **Screenshots will be added here once the Phase 3 dashboard is built.**
+
+<!-- PLACEHOLDER — replace the block below with actual screenshots after dashboard/app.py is complete -->
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│  VERITY  |  Whale Intelligence Dashboard                    [dark theme] │
+├──────────┬──────────┬────────────┬──────────────────┬───────────────────┤
+│ 47 txns  │  $284M   │  14/20     │  $44M            │  ETH              │
+│ (24h)    │  volume  │  wallets   │  largest tx      │  top token        │
+├──────────┴──────────┴────────────┴──────────────────┴───────────────────┤
+│  [Volume over time chart]                    │  🐋  14:23 Cumberland... │
+│                                              │  🔴  14:19 jaredfrom...  │
+│  [Whale heatmap — hour × day of week]        │  🐋  13:55 Polychain...  │
+└──────────────────────────────────────────────┴───────────────────────────┘
+```
+
+---
+
 ## Architecture Note
 
 Verity uses an abstract `ChainConnector` base class so adding Solana (or any other chain) requires only one new file — `src/connectors/solana.py` — with zero changes to the monitor, database, or dashboard. See `CLAUDE.md` for full technical details.
@@ -153,4 +197,6 @@ Verity uses an abstract `ChainConnector` base class so adding Solana (or any oth
 
 - `CLAUDE.md` — full codebase context, coding standards, and Phase 2 build plan (read this before every dev session)
 - `docs/technical_constraints.md` — hard API rate limits for Etherscan, CoinGecko, and Telegram
+- `docs/dashboard_inspiration.md` — Streamlit UI/UX improvements and reference projects for Phase 3
 - `docs/competitor_analysis.docx` — competitive landscape and market positioning
+- `docs/github_profile.md` — repo description and topics for GitHub
